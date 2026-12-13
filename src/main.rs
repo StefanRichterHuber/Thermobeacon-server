@@ -9,8 +9,8 @@ mod homeassistant;
 mod thermobeacon_protocol;
 
 use btleplug::{api::BDAddr, platform::Manager};
-use chrono::Utc;
 use configuration::{AppDevice, MqttConfig};
+use jiff::{tz::TimeZone, ZonedDateTime};
 use mqtt::AsyncClient;
 
 use std::{error::Error, time::Duration};
@@ -188,16 +188,15 @@ async fn run_scheduled(
     info!("Execute job with cron expressions {}", &cron_str);
 
     let timezone_str = config.timezone.as_ref().unwrap();
-    let timezone: chrono_tz::Tz = timezone_str
-        .parse()
-        .unwrap_or_else(|_| DEFAULT_TIMEZONE.to_string().parse().unwrap());
+    let timezone =
+        TimeZone::get(timezone_str).unwrap_or_else(|_| TimeZone::get(DEFAULT_TIMEZONE).unwrap());
 
     loop {
         // Calculate the time of the next run (using the configured timezone)
-        let now = Utc::now().with_timezone(&timezone);
+        let now = ZonedDateTime::now().with_time_zone(timezone.clone());
 
         let next = cron_parser::parse(&cron_str, &now).unwrap();
-        let dur = next.signed_duration_since(now).to_std().unwrap();
+        let dur = Duration::try_from(next.duration_since(&now)).unwrap();
 
         let instant = tokio::time::Instant::now() + dur;
 
